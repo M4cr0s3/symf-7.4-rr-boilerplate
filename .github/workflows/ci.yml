@@ -59,12 +59,14 @@ jobs:
       TEST_INTEGRATION: "1"
       LOG_LEVEL: error
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      # SHA-256 repositories require actions/checkout >= 6.0.3.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: "8.4.27"
           extensions: pdo_mysql, pcntl, sockets, mbstring, curl, intl
-          tools: composer:2.9.2
+          # >= 2.9.8 is required: setup-php withholds GitHub OAuth from vulnerable Composer versions.
+          tools: composer:2.11.4
           coverage: none
       - name: Install locked dependencies
         run: composer install --no-interaction --no-progress --prefer-dist --no-scripts
@@ -84,16 +86,19 @@ jobs:
   production-image:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the production target
-        run: docker build --target production --tag api-skeleton:ci .
+        env:
+          # Pass GitHub credentials as a BuildKit secret: no unauthenticated GitHub API
+          # downloads during composer install and no token persisted in image layers.
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: docker build --secret id=composer_auth,env=COMPOSER_AUTH --load --target production --tag api-skeleton:ci .
       - name: Verify runtime toolchain and absence of dev dependencies
         run: |
           docker run --rm --entrypoint php api-skeleton:ci -v
           docker run --rm --entrypoint php api-skeleton:ci -r 'exit(class_exists("PHPUnit\\Runner\\Version") ? 1 : 0);'
       - name: Scan the image for vulnerabilities
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: api-skeleton:ci
           severity: HIGH,CRITICAL

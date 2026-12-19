@@ -6,14 +6,16 @@
 
 | Stage | Содержимое |
 |---|---|
-| `php-base` | `php:8.4.27-cli-bookworm` по digest, `curl`, непривилегированный пользователь `app` (uid/gid 10001) |
-| `php-builder` | `$PHPIZE_DEPS`, `pdo_mysql`, `pcntl`, `sockets`, Composer 2.9.2 |
+| `php-base` | `php:8.4.27-cli-bookworm` по digest, `apt-get upgrade` Debian-пакетов, `curl`, непривилегированный пользователь `app` (uid/gid 10001) |
+| `php-builder` | `$PHPIZE_DEPS`, `pdo_mysql`, `pcntl`, `sockets`, Composer 2.11.4 |
 | `vendor-prod` / `app-prod` | `composer install --no-dev`, только production-код, `openapi`, `docker`; без тестов, docs, `.env` |
 | `app-dev` / `dev` | dev-зависимости, тесты и конфигурация для локальной разработки/CI |
 | `runtime-base` | PHP 8.4.27, расширения, RoadRunner 3.5.0, `procps`, entrypoint, non-root |
 | `runtime-prod` / `production` | production-код; финальный stage — `production` |
 
 `production`/`runtime-prod` не содержат компиляторов, PHPUnit, PHPStan, PHP-CS-Fixer, Buggregator Trap и локальных `.env`. Проверка выполняется скриптом [scripts/check-prod.sh](../scripts/check-prod.sh) и CI.
+
+`composer install` в build-стадиях поддерживает необязательный BuildKit secret `composer_auth` с JSON для `COMPOSER_AUTH`. CI передаёт его из `github.token`, чтобы не упираться в лимит анонимных запросов GitHub API; локальные сборки могут его не передавать.
 
 ## Compose-файлы
 

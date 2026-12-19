@@ -8,7 +8,7 @@ PoC выполнялся в Docker-контейнерах до основной 
 |---|---|
 | PHP CLI | `8.4.27` (`php:8.4.27-cli-bookworm`, digest `sha256:b3e907a1…47200fe`) |
 | Symfony | `7.4 LTS`, `framework-bundle`/`http-kernel`/`http-foundation` и др. — `7.4.27` (часть компонентов `7.4.25`–`7.4.26`), ограничение серии `^7.4` |
-| Composer | `2.9.2` (builder image + lock v2) |
+| Composer | `2.11.4` (builder image + lock v2) |
 | RoadRunner | `3.5.0`, digest образа `sha256:74404eae…c648e` |
 | RoadRunner HTTP PHP | `spiral/roadrunner-http` `4.2.3` |
 | RoadRunner Jobs PHP | `spiral/roadrunner-jobs` `4.10.0` |
