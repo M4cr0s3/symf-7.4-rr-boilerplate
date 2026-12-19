@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality-and-tests:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4.13@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+        env:
+          MYSQL_DATABASE: app_test
+          MYSQL_USER: app
+          MYSQL_PASSWORD: app
+          MYSQL_ROOT_PASSWORD: ci-root-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pci-root-password --silent"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:8.2.13-bookworm@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4.2.9-management@sha256:576aeaa75079aaa056cbec02de01327105d9c4dac6ab5281fc837993d0dacc20
+        env:
+          RABBITMQ_DEFAULT_USER: app
+          RABBITMQ_DEFAULT_PASS: app
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s --health-timeout 10s --health-retries 20
+    env:
+      APP_ENV: test
+      APP_DEBUG: "0"
+      APP_SECRET: ci-only-secret-0123456789abcdef0123456789abcdef
+      DATABASE_URL: mysql://app:app@127.0.0.1:3306/app_test?serverVersion=8.4.0&charset=utf8mb4
+      REDIS_URL: redis://127.0.0.1:6379/0
+      AMQP_URL: amqp://app:app@127.0.0.1:5672/%2f
+      CACHE_NAMESPACE: api-skeleton-ci
+      CACHE_EXAMPLE_TTL: "60"
+      CACHE_ALERTS_TTL: "86400"
+      METRICS_ENABLED: "false"
+      TRAP_ENABLED: "false"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ""
+      SENTRY_DSN: ""
+      MATRIX_ENABLED: "false"
+      TEST_INTEGRATION: "1"
+      LOG_LEVEL: error
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4.27"
+          extensions: pdo_mysql, pcntl, sockets, mbstring, curl, intl
+          tools: composer:2.9.2
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist --no-scripts
+      - name: Validate Composer metadata and audit dependencies
+        run: |
+          composer validate --strict
+          composer audit --no-interaction
+      - name: Static analysis
+        run: composer analyse
+      - name: Code style
+        run: composer cs:check
+      - name: Migrate test database
+        run: php bin/console doctrine:migrations:migrate --no-interaction --no-ansi
+      - name: Run all test suites
+        run: composer test -- --colors=never
+
+  production-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the production target
+        run: docker build --target production --tag api-skeleton:ci .
+      - name: Verify runtime toolchain and absence of dev dependencies
+        run: |
+          docker run --rm --entrypoint php api-skeleton:ci -v
+          docker run --rm --entrypoint php api-skeleton:ci -r 'exit(class_exists("PHPUnit\\Runner\\Version") ? 1 : 0);'
+      - name: Scan the image for vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: api-skeleton:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"

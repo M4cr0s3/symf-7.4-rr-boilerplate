@@ -1,0 +1,38 @@
+defaults:
+  prefetch: 10
+  max_attempts: 5
+  retry_delays_seconds: [5, 30, 120]
+  jitter_ratio: 0.2
+  job_timeout_seconds: 60
+  idempotency_retention_days: 90
+
+# Each entry creates a durable work queue, retry lanes and a terminal DLQ.
+# To add a direction, add an entry here and register handlers for its message types.
+queues:
+  app.notifications:
+    prefetch: 10
+    max_attempts: 5
+    retry_delays_seconds: [5, 30, 120]
+    jitter_ratio: 0.2
+  app.integrations:
+    prefetch: 10
+    max_attempts: 6
+    retry_delays_seconds: [5, 30, 120, 600]
+    jitter_ratio: 0.2
+  app.processing:
+    prefetch: 10
+    max_attempts: 5
+    retry_delays_seconds: [10, 60, 300]
+    jitter_ratio: 0.2
+  app.maintenance:
+    prefetch: 2
+    max_attempts: 3
+    retry_delays_seconds: [30, 300]
+    jitter_ratio: 0.2
+
+# Message types handled by this skeleton. Infrastructure accepts every configured
+# message type only after it passes Envelope validation; handlers can be added by
+# tagging services with app.message_handler.
+handlers:
+  skeleton.example.requested: App\Infrastructure\Messaging\Handler\ExampleRequestedHandler
+

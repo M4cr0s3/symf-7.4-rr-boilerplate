@@ -1,0 +1,12 @@
+api_controllers:
+    resource: ../src/Http/Controller/Api/
+    type: attribute
+    prefix: /api/v1
+
+management_controllers:
+    resource: ../src/Http/Controller/Management/
+    type: attribute
+
+docs_controllers:
+    resource: ../src/Http/Controller/Docs/
+    type: attribute

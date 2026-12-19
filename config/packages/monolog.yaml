@@ -1,0 +1,17 @@
+monolog:
+    channels:
+        - app
+        - http
+        - security
+        - doctrine
+        - redis
+        - rabbitmq
+        - jobs
+        - outbox
+        - integrations
+    handlers:
+        stderr:
+            type: stream
+            path: 'php://stderr'
+            level: '%env(LOG_LEVEL)%'
+            formatter: App\Infrastructure\Logging\JsonLogFormatter

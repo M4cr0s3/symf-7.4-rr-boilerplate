@@ -1,0 +1,5 @@
+framework:
+    validation:
+        enabled: true
+        enable_attributes: true
+

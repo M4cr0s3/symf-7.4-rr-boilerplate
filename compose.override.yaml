@@ -1,0 +1,101 @@
+# Local development overlay. Loaded automatically by `docker compose up`.
+
+x-dev-env: &dev-app-env
+  APP_ENV: dev
+  APP_DEBUG: "1"
+  APP_SECRET: ${APP_SECRET:-dev-only-secret-change-in-production-0123456789abcdef}
+  DATABASE_URL: ${DATABASE_URL:-mysql://app:app@mysql:3306/app?serverVersion=8.4.0&charset=utf8mb4}
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+  AMQP_URL: ${AMQP_URL:-amqp://app:app@rabbitmq:5672/%2f}
+  CACHE_NAMESPACE: ${CACHE_NAMESPACE:-api-skeleton}
+  LOG_LEVEL: debug
+  LOG_SAMPLE_RATE: "1.0"
+  SLOW_SQL_MS: ${SLOW_SQL_MS:-250}
+  SLOW_REDIS_MS: ${SLOW_REDIS_MS:-100}
+  SQL_LOGGING_ENABLED: ${SQL_LOGGING_ENABLED:-false}
+  REDIS_LOGGING_ENABLED: ${REDIS_LOGGING_ENABLED:-false}
+  TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+  METRICS_ENABLED: "true"
+  TRAP_ENABLED: "true"
+  VAR_DUMPER_FORMAT: server
+  VAR_DUMPER_SERVER: buggregator:9912
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://buggregator:8000
+  OTEL_TRACES_PROCESSOR: simple
+  OTEL_TRACES_SAMPLER_RATIO: "1.0"
+  OTEL_SERVICE_NAME: api-skeleton
+  SENTRY_DSN: ${SENTRY_DSN:-http://sentry@buggregator:8000/1}
+  SENTRY_ENVIRONMENT: development
+  SENTRY_TRACES_SAMPLE_RATE: "0.0"
+  MATRIX_ENABLED: ${MATRIX_ENABLED:-false}
+  MATRIX_HOMESERVER_URL: ${MATRIX_HOMESERVER_URL:-}
+  MATRIX_ROOM_ID: ${MATRIX_ROOM_ID:-}
+  MATRIX_ACCESS_TOKEN: ${MATRIX_ACCESS_TOKEN:-}
+  SWAGGER_UI_ENABLED: "true"
+  RELEASE_VERSION: local
+
+services:
+  app-http:
+    build:
+      context: .
+      target: dev
+    env_file:
+      - .env
+    environment:
+      <<: *dev-app-env
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8080}:8080"
+    depends_on:
+      buggregator:
+        condition: service_started
+
+  app-jobs:
+    build:
+      context: .
+      target: dev
+    env_file:
+      - .env
+    environment:
+      <<: *dev-app-env
+    depends_on:
+      buggregator:
+        condition: service_started
+
+  outbox-publisher:
+    build:
+      context: .
+      target: dev
+    env_file:
+      - .env
+    environment:
+      <<: *dev-app-env
+      METRICS_ENABLED: "false"
+    depends_on:
+      buggregator:
+        condition: service_started
+
+  mysql:
+    ports:
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3306}:3306"
+
+  redis:
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
+
+  rabbitmq:
+    ports:
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_HOST_PORT:-15672}:15672"
+
+  buggregator:
+    image: ghcr.io/buggregator/server:2.21.0@sha256:6a49cfec51d136e11e1c0bf793a515b67849e706100a8f44e2ab5ddf9707645a
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${BUGGREGATOR_UI_PORT:-8000}:8000"
+    networks:
+      - api
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128

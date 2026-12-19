@@ -1,0 +1,86 @@
+parameters:
+    app.project_dir: '%kernel.project_dir%'
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            $projectDir: '%kernel.project_dir%'
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Kernel.php'
+            - '../src/Infrastructure/Database/Entity/'
+
+    _instanceof:
+        App\Domain\Contract\MessageHandlerInterface:
+            tags: ['app.message_handler']
+
+    App\Infrastructure\Config\RuntimeConfig:
+        factory: ['App\Infrastructure\Config\RuntimeConfig', 'fromEnvironment']
+
+    App\Infrastructure\Config\StartupConfigurationValidator:
+        public: true
+
+    App\Infrastructure\Runtime\OperationRuntime:
+        public: true
+
+    App\Infrastructure\Observability\SentryReporter:
+        public: true
+
+    App\Infrastructure\Observability\Tracing:
+        public: true
+
+    App\Infrastructure\Messaging\JobWorker:
+        public: true
+
+    App\Infrastructure\Messaging\MessagingConfig:
+        arguments: ['%kernel.project_dir%/config/messaging.yaml']
+
+    app.tracer_provider:
+        class: OpenTelemetry\SDK\Trace\TracerProvider
+        factory: ['App\Infrastructure\Observability\TracerProviderFactory', 'create']
+
+    OpenTelemetry\SDK\Trace\TracerProvider: '@app.tracer_provider'
+
+    app.redis.client:
+        class: Predis\ClientInterface
+        factory: ['App\Infrastructure\Redis\RedisClientFactory', 'create']
+
+    Predis\ClientInterface: '@app.redis.client'
+
+    App\Infrastructure\Http\ObservedHttpClient:
+        decorates: http_client
+        arguments:
+            $inner: '@.inner'
+
+    App\Infrastructure\Logging\ChannelLoggerFactory:
+        public: true
+        arguments:
+            $locator: !service_locator
+                app: '@monolog.logger'
+                http: '@monolog.logger.http'
+                security: '@monolog.logger.security'
+                doctrine: '@monolog.logger.doctrine'
+                redis: '@monolog.logger.redis'
+                rabbitmq: '@monolog.logger.rabbitmq'
+                jobs: '@monolog.logger.jobs'
+                outbox: '@monolog.logger.outbox'
+                integrations: '@monolog.logger.integrations'
+
+    App\Infrastructure\Logging\RedactionProcessor:
+        tags: ['monolog.processor']
+
+    App\Infrastructure\Logging\OperationContextProcessor:
+        tags: ['monolog.processor']
+
+    App\Infrastructure\Messaging\Handler\ExampleRequestedHandler:
+        tags: ['app.message_handler']
+
+    App\Infrastructure\Messaging\ReliablePublisher:
+        arguments:
+            $config: '@App\Infrastructure\Config\RuntimeConfig'
+
+    Nelmio\ApiDocBundle\Render\RenderOpenApi: '@nelmio_api_doc.render_docs'

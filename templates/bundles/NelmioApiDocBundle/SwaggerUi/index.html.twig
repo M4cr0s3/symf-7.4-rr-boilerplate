@@ -1,0 +1,8 @@
+{% extends '@!NelmioApiDoc/SwaggerUi/index.html.twig' %}
+
+{#
+    The default "offline" template still references logo.png on jsDelivr.
+    The API skeleton needs a fully self-contained /docs page, so drop the
+    branded header instead of making any third-party request.
+#}
+{% block header_block %}{% endblock %}

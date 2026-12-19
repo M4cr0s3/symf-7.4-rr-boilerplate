@@ -1,0 +1,253 @@
+name: api-skeleton
+
+x-app-base: &app-base
+  build:
+    context: .
+    target: production
+  restart: unless-stopped
+  user: "10001:10001"
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    - /app/var:rw,nosuid,nodev,size=64m,mode=1777
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 128
+  networks:
+    - backend
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-app-env: &app-common-env
+  APP_ENV: prod
+  APP_DEBUG: "0"
+  APP_SERVICE: api-skeleton
+  APP_TIMEZONE: UTC
+  CACHE_NAMESPACE: api-skeleton
+  CACHE_EXAMPLE_TTL: "60"
+  CACHE_ALERTS_TTL: "86400"
+  LOG_LEVEL: info
+  LOG_SAMPLE_RATE: "0.1"
+  SLOW_SQL_MS: "250"
+  SLOW_REDIS_MS: "100"
+  SQL_LOGGING_ENABLED: "false"
+  REDIS_LOGGING_ENABLED: "false"
+  TRUSTED_PROXIES: ""
+  CORS_ALLOWED_ORIGINS: ""
+  CORS_ALLOWED_METHODS: "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+  CORS_ALLOWED_HEADERS: "Accept,Authorization,Content-Type,X-Request-ID"
+  CORS_MAX_AGE: "600"
+  METRICS_ENABLED: "true"
+  METRICS_RPC_ADDRESS: tcp://127.0.0.1:6001
+  TRAP_ENABLED: "false"
+  READINESS_REQUIRE_REDIS: "false"
+  RELEASE_VERSION: ${RELEASE_VERSION:-dev}
+
+x-app-healthcheck: &app-healthcheck
+  interval: 30s
+  timeout: 5s
+  start_period: 25s
+  retries: 3
+
+services:
+  app-http:
+    <<: *app-base
+    build:
+      context: .
+      target: production
+    command: ["http"]
+    environment:
+      <<: *app-common-env
+      HTTP_WORKERS: ${HTTP_WORKERS:-2}
+      HTTP_MAX_JOBS: ${HTTP_MAX_JOBS:-1000}
+      HTTP_MAX_MEMORY_MB: ${HTTP_MAX_MEMORY_MB:-128}
+      HTTP_EXEC_TTL_SECONDS: ${HTTP_EXEC_TTL_SECONDS:-30}
+    networks:
+      - api
+      - backend
+    expose:
+      - "8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/internal/health/ready >/dev/null || exit 1"]
+    mem_limit: 384m
+    cpus: 1.0
+    stop_grace_period: 45s
+
+  app-jobs:
+    <<: *app-base
+    build:
+      context: .
+      target: production
+    command: ["jobs"]
+    environment:
+      <<: *app-common-env
+      JOBS_WORKERS: ${JOBS_WORKERS:-1}
+      JOBS_DLQ_WORKERS: ${JOBS_DLQ_WORKERS:-1}
+      JOBS_MAX_JOBS: ${JOBS_MAX_JOBS:-500}
+      JOBS_MAX_MEMORY_MB: ${JOBS_MAX_MEMORY_MB:-128}
+      JOBS_EXEC_TTL_SECONDS: ${JOBS_EXEC_TTL_SECONDS:-60}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/internal/health/ready >/dev/null || exit 1"]
+    mem_limit: 512m
+    cpus: 1.0
+    stop_grace_period: 90s
+
+  outbox-publisher:
+    <<: *app-base
+    build:
+      context: .
+      target: production
+    command: ["outbox"]
+    environment:
+      <<: *app-common-env
+      METRICS_ENABLED: "false"
+      OUTBOX_BATCH_SIZE: ${OUTBOX_BATCH_SIZE:-50}
+      OUTBOX_POLL_INTERVAL_MS: ${OUTBOX_POLL_INTERVAL_MS:-500}
+      OUTBOX_LEASE_SECONDS: ${OUTBOX_LEASE_SECONDS:-30}
+      OUTBOX_PUBLISH_TIMEOUT: ${OUTBOX_PUBLISH_TIMEOUT:-5}
+      OUTBOX_MAX_ATTEMPTS: ${OUTBOX_MAX_ATTEMPTS:-10}
+      OUTBOX_BACKOFF_BASE_MS: ${OUTBOX_BACKOFF_BASE_MS:-1000}
+      OUTBOX_BACKOFF_MAX_MS: ${OUTBOX_BACKOFF_MAX_MS:-300000}
+      OUTBOX_HEARTBEAT_FILE: /tmp/outbox-heartbeat
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/internal/health/ready >/dev/null || exit 1"]
+    mem_limit: 256m
+    cpus: 0.75
+    pids_limit: 64
+    stop_grace_period: 30s
+
+  mysql:
+    image: mysql:8.4.13@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?Set MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 256
+
+  redis:
+    image: redis:8.2.13-bookworm@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,size=32m
+    command: ["redis-server", "--appendonly", "yes", "--dir", "/data", "--save", "60", "1"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+
+  rabbitmq:
+    image: rabbitmq:4.2.9-management@sha256:576aeaa75079aaa056cbec02de01327105d9c4dac6ab5281fc837993d0dacc20
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_NODENAME: rabbit@rabbitmq
+      TZ: UTC
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./docker/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 512
+
+networks:
+  api:
+    driver: bridge
+  backend:
+    driver: bridge
+    internal: true
+
+volumes:
+  mysql_data:
+  redis_data:
+  rabbitmq_data:

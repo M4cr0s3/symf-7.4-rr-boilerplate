@@ -1,0 +1,343 @@
+openapi: 3.1.0
+info:
+  title: 'Symfony API Skeleton'
+  description: "Stateless reference API of the skeleton. API versioning is URL-based and independent\nfrom the application release. Authentication and authorization are intentionally absent.\n"
+  version: 1.0.0
+servers:
+  -
+    url: 'http://localhost:8080'
+    description: 'Local Docker Compose HTTP application'
+paths:
+  /api/v1/examples:
+    post:
+      tags:
+        - Examples
+      summary: 'Create an example and enqueue a background job through the transactional outbox'
+      operationId: createExample
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExampleRequest'
+            examples:
+              minimal:
+                summary: 'Minimal valid request'
+                value:
+                  name: 'First example'
+              withDescription:
+                summary: 'Request with description'
+                value:
+                  name: 'First example'
+                  description: 'Written and enqueued in one MySQL transaction'
+                  emitEvent: true
+      responses:
+        '201':
+          description: 'Example created. The outbox record is committed atomically with it.'
+          headers:
+            Location:
+              description: 'URL of the created example.'
+              schema:
+                type: string
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExampleResponse'
+              examples:
+                created:
+                  value: { data: { id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a34, name: 'First example', description: 'Written and enqueued in one MySQL transaction', status: pending, createdAt: '2026-12-19T12:00:00+00:00', processedAt: null }, meta: { request_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a35, correlation_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a36 } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  '/api/v1/examples/{id}':
+    get:
+      tags:
+        - Examples
+      summary: 'Get an example by its UUID'
+      operationId: getExample
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'Example identifier.'
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 'Current state of the example. The cache is optional; MySQL is the source of truth.'
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExampleResponse'
+              examples:
+                processed:
+                  value: { data: { id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a34, name: 'First example', description: 'Written and enqueued in one MySQL transaction', status: processed, createdAt: '2026-12-19T12:00:00+00:00', processedAt: '2026-12-19T12:00:02+00:00' }, meta: { request_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a37, correlation_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a36 } }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  schemas:
+    CreateExampleRequest:
+      required:
+        - name
+      properties:
+        name:
+          description: 'Display name.'
+          type: string
+          maxLength: 120
+          minLength: 1
+        description:
+          description: 'Optional description.'
+          type:
+            - string
+            - 'null'
+          maxLength: 2000
+        emitEvent:
+          description: 'Enqueue skeleton.example.requested through the outbox.'
+          type: boolean
+          default: true
+      type: object
+      additionalProperties: true
+    Example:
+      required:
+        - id
+        - name
+        - description
+        - status
+        - createdAt
+        - processedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        status:
+          type: string
+          enum:
+            - pending
+            - processed
+        createdAt:
+          type: string
+          format: date-time
+        processedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+      type: object
+      additionalProperties: false
+    Meta:
+      required:
+        - request_id
+        - correlation_id
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        correlation_id:
+          type: string
+          format: uuid
+      type: object
+      additionalProperties: false
+    ExampleResponse:
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          $ref: '#/components/schemas/Example'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      type: object
+      additionalProperties: false
+    ErrorDetail:
+      required:
+        - field
+        - message
+        - code
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+      type: object
+      additionalProperties: true
+    Error:
+      required:
+        - code
+        - message
+        - details
+      properties:
+        code:
+          description: 'Stable machine-readable error code.'
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+      type: object
+      additionalProperties: false
+    ErrorResponse:
+      required:
+        - error
+        - meta
+      properties:
+        error:
+          $ref: '#/components/schemas/Error'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      type: object
+      additionalProperties: false
+  responses:
+    BadRequest:
+      description: 'Malformed JSON or an invalid request shape.'
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            invalidJson:
+              value:
+                error:
+                  code: INVALID_JSON
+                  message: 'Request body must be valid JSON.'
+                  details: []
+                meta:
+                  request_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a40
+                  correlation_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a41
+    UnsupportedMediaType:
+      description: 'Content-Type is not JSON.'
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            unsupported:
+              value:
+                error:
+                  code: UNSUPPORTED_MEDIA_TYPE
+                  message: 'Content-Type must be application/json.'
+                  details: []
+                meta:
+                  request_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a42
+                  correlation_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a43
+    ValidationError:
+      description: 'Request body failed Symfony Validator constraints.'
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            validation:
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: 'Validation failed'
+                  details: [{ field: name, message: 'Name is required.', code: c1051bb4-d103-4f74-8988-acbcafc7fdc3 }]
+                meta:
+                  request_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a44
+                  correlation_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a45
+    NotFound:
+      description: 'The requested resource does not exist.'
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            notFound:
+              value:
+                error:
+                  code: NOT_FOUND
+                  message: 'Example not found.'
+                  details: []
+                meta:
+                  request_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a46
+                  correlation_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a47
+    MethodNotAllowed:
+      description: 'The route exists but does not support this HTTP method.'
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            methodNotAllowed:
+              value:
+                error:
+                  code: METHOD_NOT_ALLOWED
+                  message: 'Method is not allowed for this resource.'
+                  details: []
+                meta:
+                  request_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a4a
+                  correlation_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a4b
+    InternalError:
+      description: 'Unexpected server error. Internal details are never exposed in the response.'
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            internal:
+              value:
+                error:
+                  code: INTERNAL_ERROR
+                  message: 'Internal server error.'
+                  details: []
+                meta:
+                  request_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a48
+                  correlation_id: 019bbda7-0bc8-7c4d-a0e1-d2e6e51c2a49
+  headers:
+    RequestId:
+      description: 'Unique identifier of this HTTP operation.'
+      schema:
+        type: string
+        format: uuid
+tags:
+  -
+    name: Examples
+    description: 'Minimal reference resource showing validation, persistence and outbox-backed Jobs.'
+

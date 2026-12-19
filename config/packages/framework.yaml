@@ -1,0 +1,25 @@
+framework:
+    secret: '%env(APP_SECRET)%'
+    handle_all_throwables: true
+    http_method_override: false
+    php_errors:
+        log: true
+    validation:
+        enabled: true
+    serializer:
+        enabled: true
+    router:
+        utf8: true
+    cache:
+        prefix_seed: '%env(CACHE_NAMESPACE)%'
+        default_redis_provider: '%env(REDIS_URL)%'
+        pools:
+            app.examples.cache:
+                adapter: cache.adapter.redis
+                default_lifetime: '%env(int:CACHE_EXAMPLE_TTL)%'
+            app.alerts.cache:
+                adapter: cache.adapter.redis
+                default_lifetime: '%env(int:CACHE_ALERTS_TTL)%'
+when@test:
+    framework:
+        test: true

@@ -1,0 +1,12 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+
+require dirname(__DIR__).'/config/bootstrap.php';
+
+$kernel = app_boot_kernel('cli');
+$application = new Application($kernel);
+$application->run();

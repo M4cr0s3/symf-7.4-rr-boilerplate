@@ -1,0 +1,106 @@
+{
+    "name": "app/api-skeleton",
+    "description": "Symfony 7.4 LTS API Skeleton on RoadRunner with reliable messaging and observability.",
+    "type": "project",
+    "license": "proprietary",
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "require": {
+        "php": "^8.4",
+        "ext-json": "*",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
+        "doctrine/dbal": "^4.6.0",
+        "doctrine/doctrine-bundle": "^2.19.4",
+        "doctrine/doctrine-migrations-bundle": "^3.7.1",
+        "doctrine/migrations": "^3.10.0",
+        "doctrine/orm": "^3.8.0",
+        "monolog/monolog": "^3.14.0",
+        "nelmio/api-doc-bundle": "^5.14",
+        "nyholm/psr7": "^1.8.2",
+        "open-telemetry/api": "^1.14.0",
+        "open-telemetry/exporter-otlp": "^1.8.0",
+        "open-telemetry/sdk": "^1.20.0",
+        "php-amqplib/php-amqplib": "^3.8.0",
+        "predis/predis": "^3.8.2",
+        "roadrunner/roadrunner": "^3.5.0",
+        "sentry/sentry": "^4.40.0",
+        "spiral/roadrunner-http": "^4.2.3",
+        "spiral/roadrunner-jobs": "^4.10.0",
+        "spiral/roadrunner-metrics": "^3.4.1",
+        "spiral/roadrunner-worker": "^3.8.2",
+        "symfony/asset": "^7.4",
+        "symfony/cache": "^7.4",
+        "symfony/console": "^7.4",
+        "symfony/dom-crawler": "^7.4",
+        "symfony/dotenv": "^7.4",
+        "symfony/error-handler": "^7.4",
+        "symfony/event-dispatcher": "^7.4",
+        "symfony/filesystem": "^7.4",
+        "symfony/finder": "^7.4",
+        "symfony/framework-bundle": "^7.4.27",
+        "symfony/http-client": "^7.4",
+        "symfony/http-foundation": "^7.4",
+        "symfony/monolog-bridge": "^7.4",
+        "symfony/monolog-bundle": "^4.1.0",
+        "symfony/options-resolver": "^7.4",
+        "symfony/process": "^7.4",
+        "symfony/property-access": "^7.4",
+        "symfony/property-info": "^7.4",
+        "symfony/psr-http-message-bridge": "^7.4",
+        "symfony/routing": "^7.4",
+        "symfony/serializer": "^7.4",
+        "symfony/stopwatch": "^7.4",
+        "symfony/string": "^7.4",
+        "symfony/twig-bridge": "^7.4",
+        "symfony/twig-bundle": "^7.4",
+        "symfony/type-info": "^7.4",
+        "symfony/uid": "^7.4",
+        "symfony/validator": "^7.4",
+        "symfony/var-dumper": "^7.4",
+        "symfony/var-exporter": "^7.4",
+        "symfony/yaml": "^7.4"
+    },
+    "require-dev": {
+        "buggregator/trap": "^1.29",
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "opis/json-schema": "^2.6.3",
+        "phpstan/extension-installer": "^1.4",
+        "phpstan/phpstan": "^2.4",
+        "phpstan/phpstan-doctrine": "^2.0",
+        "phpstan/phpstan-symfony": "^2.0",
+        "phpunit/phpunit": "^11.5",
+        "symfony/browser-kit": "^7.4",
+        "symfony/css-selector": "^7.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "platform": {
+            "php": "8.4.27"
+        },
+        "sort-packages": true,
+        "allow-plugins": {
+            "phpstan/extension-installer": true,
+            "php-http/discovery": true,
+            "symfony/runtime": true
+        },
+        "audit": {
+            "abandoned": "report"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "cs:check": "php-cs-fixer fix --dry-run --diff",
+        "cs:fix": "php-cs-fixer fix"
+    }
+}

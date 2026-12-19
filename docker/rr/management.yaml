@@ -1,0 +1,36 @@
+version: "3"
+
+logs:
+  mode: production
+  level: info
+  encoding: json
+  output: ["stderr"]
+  err_output: ["stderr"]
+  channels:
+    worker:
+      mode: raw
+      level: info
+      output: ["stderr"]
+      err_output: ["stderr"]
+
+endure:
+  grace_period: 10s
+
+server:
+  command: "php /app/public/management.php"
+  relay: pipes
+
+http:
+  address: 0.0.0.0:8081
+  access_logs: false
+  pool:
+    num_workers: 1
+    max_jobs: 1000
+    allocate_timeout: 10s
+    destroy_timeout: 10s
+    supervisor:
+      watch_tick: 1s
+      ttl: 3600s
+      idle_ttl: 3600s
+      max_worker_memory: 64
+      exec_ttl: 15s

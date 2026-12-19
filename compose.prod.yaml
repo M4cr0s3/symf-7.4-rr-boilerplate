@@ -1,0 +1,112 @@
+# Production Compose configuration without development tools.
+# Usage: docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d
+
+services:
+  app-http:
+    build:
+      context: .
+      target: production
+    ports:
+      - "${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-8080}:8080"
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: "0"
+      APP_SECRET_FILE: /run/secrets/APP_SECRET
+      DATABASE_URL_FILE: /run/secrets/DATABASE_URL
+      REDIS_URL_FILE: /run/secrets/REDIS_URL
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_SAMPLE_RATE: ${LOG_SAMPLE_RATE:-0.1}
+      SWAGGER_UI_ENABLED: "false"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_TRACES_SAMPLER_RATIO: ${OTEL_TRACES_SAMPLER_RATIO:-0.1}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      MATRIX_ENABLED: ${MATRIX_ENABLED:-false}
+      MATRIX_HOMESERVER_URL: ${MATRIX_HOMESERVER_URL:-}
+      MATRIX_ROOM_ID: ${MATRIX_ROOM_ID:-}
+      MATRIX_ACCESS_TOKEN: ${MATRIX_ACCESS_TOKEN:-}
+    secrets:
+      - APP_SECRET
+      - DATABASE_URL
+      - REDIS_URL
+
+  app-jobs:
+    build:
+      context: .
+      target: production
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: "0"
+      APP_SECRET_FILE: /run/secrets/APP_SECRET
+      DATABASE_URL_FILE: /run/secrets/DATABASE_URL
+      REDIS_URL_FILE: /run/secrets/REDIS_URL
+      AMQP_URL_FILE: /run/secrets/AMQP_URL
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SWAGGER_UI_ENABLED: "false"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_TRACES_SAMPLER_RATIO: ${OTEL_TRACES_SAMPLER_RATIO:-0.1}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      MATRIX_ENABLED: ${MATRIX_ENABLED:-false}
+      MATRIX_HOMESERVER_URL: ${MATRIX_HOMESERVER_URL:-}
+      MATRIX_ROOM_ID: ${MATRIX_ROOM_ID:-}
+      MATRIX_ACCESS_TOKEN: ${MATRIX_ACCESS_TOKEN:-}
+    secrets:
+      - APP_SECRET
+      - DATABASE_URL
+      - REDIS_URL
+      - AMQP_URL
+
+  outbox-publisher:
+    build:
+      context: .
+      target: production
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: "0"
+      APP_SECRET_FILE: /run/secrets/APP_SECRET
+      DATABASE_URL_FILE: /run/secrets/DATABASE_URL
+      REDIS_URL_FILE: /run/secrets/REDIS_URL
+      AMQP_URL_FILE: /run/secrets/AMQP_URL
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SWAGGER_UI_ENABLED: "false"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_TRACES_SAMPLER_RATIO: ${OTEL_TRACES_SAMPLER_RATIO:-0.1}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      MATRIX_ENABLED: ${MATRIX_ENABLED:-false}
+      MATRIX_HOMESERVER_URL: ${MATRIX_HOMESERVER_URL:-}
+      MATRIX_ROOM_ID: ${MATRIX_ROOM_ID:-}
+      MATRIX_ACCESS_TOKEN: ${MATRIX_ACCESS_TOKEN:-}
+    secrets:
+      - APP_SECRET
+      - DATABASE_URL
+      - REDIS_URL
+      - AMQP_URL
+
+  mysql:
+    volumes:
+      - prod_mysql_data:/var/lib/mysql
+
+  redis:
+    volumes:
+      - prod_redis_data:/data
+
+  rabbitmq:
+    volumes:
+      - prod_rabbitmq_data:/var/lib/rabbitmq
+      - ./docker/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+
+secrets:
+  APP_SECRET:
+    file: ${SECRETS_DIR:-./secrets}/APP_SECRET
+  DATABASE_URL:
+    file: ${SECRETS_DIR:-./secrets}/DATABASE_URL
+  REDIS_URL:
+    file: ${SECRETS_DIR:-./secrets}/REDIS_URL
+  AMQP_URL:
+    file: ${SECRETS_DIR:-./secrets}/AMQP_URL
+
+volumes:
+  prod_mysql_data:
+  prod_redis_data:
+  prod_rabbitmq_data:
+
