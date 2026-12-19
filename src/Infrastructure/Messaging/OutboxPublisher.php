@@ -49,32 +49,57 @@ final class OutboxPublisher
      */
     public function publishBatch(): int
     {
-        $now = $this->clock->now();
-        $recovery = $this->outbox->recoverExpiredLeases($now, $this->config->outboxMaxAttempts);
-        if ($recovery['requeued'] > 0 || $recovery['failed'] > 0) {
-            $this->log('outbox', 'warning', 'outbox.lease_recovered', $recovery);
-            if ($recovery['failed'] > 0) {
-                $this->alerts->notify(
-                    'critical',
-                    'outbox.lease_exhausted',
-                    'Outbox records exhausted retries after expired leases.',
-                    ['failed' => $recovery['failed']],
-                );
-            }
-        }
-
-        $records = $this->outbox->claimBatch(
-            $this->config->outboxBatchSize,
-            $this->publisherId,
-            $this->config->outboxLeaseSeconds,
-            $now,
-        );
+        $records = $this->pollBatch();
 
         foreach ($records as $record) {
             $this->publishRecord($record);
         }
 
         return \count($records);
+    }
+
+    /**
+     * Recovers expired leases and claims the next batch under one root span so that
+     * the queries of a single poll tick are grouped into one trace.
+     *
+     * @return list<OutboxRecord>
+     */
+    private function pollBatch(): array
+    {
+        $span = $this->tracing->startRootSpan('outbox.poll', [], [
+            'app.operation' => 'outbox',
+            'outbox.batch_size' => $this->config->outboxBatchSize,
+        ]);
+        $error = null;
+
+        try {
+            $now = $this->clock->now();
+            $recovery = $this->outbox->recoverExpiredLeases($now, $this->config->outboxMaxAttempts);
+            if ($recovery['requeued'] > 0 || $recovery['failed'] > 0) {
+                $this->log('outbox', 'warning', 'outbox.lease_recovered', $recovery);
+                if ($recovery['failed'] > 0) {
+                    $this->alerts->notify(
+                        'critical',
+                        'outbox.lease_exhausted',
+                        'Outbox records exhausted retries after expired leases.',
+                        ['failed' => $recovery['failed']],
+                    );
+                }
+            }
+
+            return $this->outbox->claimBatch(
+                $this->config->outboxBatchSize,
+                $this->publisherId,
+                $this->config->outboxLeaseSeconds,
+                $now,
+            );
+        } catch (\Throwable $exception) {
+            $error = $exception;
+
+            throw $exception;
+        } finally {
+            $span->end($error);
+        }
     }
 
     /**

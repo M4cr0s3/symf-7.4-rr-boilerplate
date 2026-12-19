@@ -11,7 +11,7 @@
 - протокол экспорта — OTLP/HTTP binary protobuf (`application/x-protobuf`), endpoint по умолчанию дополняется `/v1/traces`;
 - если endpoint пуст — создаётся SDK provider с `AlwaysOffSampler` и без exporter-а, приложение работает без ошибок и сетевых попыток.
 
-Dev override направляет OTLP/HTTP в локальный Buggregator (`http://buggregator:8000`; exporter добавляет `/v1/traces`, simple processor). У Buggregator 2.21 OTLP/HTTP и UI используют общий порт 8000; отдельного gRPC/4318 listener нет. Production — только при явно заданном endpoint. TLS/авторизация OTLP-приёмника настраиваются на уровне сети/будущего коллектора.
+Dev override направляет OTLP/HTTP в локальный Buggregator (`http://buggregator:8000`; exporter добавляет `/v1/traces`, `batch` processor и `OTEL_TRACES_SAMPLER_RATIO` по умолчанию `0.1`, значение можно переопределить из `.env`). У Buggregator 2.21 OTLP/HTTP и UI используют общий порт 8000; отдельного gRPC/4318 listener нет. Production — только при явно заданном endpoint. TLS/авторизация OTLP-приёмника настраиваются на уровне сети/будущего коллектора.
 
 ## Что трассируется
 
@@ -20,6 +20,7 @@ Dev override направляет OTLP/HTTP в локальный Buggregator (`
 | HTTP | `HTTP <METHOD>` | SERVER | method, url.path, request_id, correlation_id |
 | HTTP downstream | Symfony subscribers/metrics в рамках того же trace | — | — |
 | Job | `jobs.process` (или `jobs.archive_dead_letter`) | CONSUMER | messaging.system=rabbitmq, destination queue, operation, message.type |
+| Outbox poll (recover + claim) | `outbox.poll` | INTERNAL | app.operation=outbox, outbox.batch_size; `db.query` одного тика — дочерние |
 | Outbox publish attempt | `outbox.publish` | PRODUCER | destination queue, message.type, outbox.attempt |
 | AMQP publish | `rabbitmq.publish` | PRODUCER | exchange, routing key, message.type |
 | DB | `db.query` | CLIENT | db.system.name=mysql, db.operation.name; SQL-текст только при включённом SQL logging |
@@ -31,10 +32,11 @@ Trace context:
 - **HTTP:** входящие `traceparent`/`tracestate` извлекаются W3C propagator; исходящие внешние HTTP-вызовы (ObservedHttpClient) получают актуальные W3C-заголовки.
 - **RabbitMQ:** при Outbox-создании trace context сохраняется в outbox `headers`; при публикации создаётся producer-span, его `traceparent` инъектируется в тело envelope (headers) и AMQP `rr_headers`; consumer извлекает его из AMQP headers и создаёт CONSUMER-span. Retry-публикация также создаёт дочерний producer-span и обновляет trace context следующей доставки. Интеграционный тест [ReliablePublisherTest](../tests/Integration/ReliablePublisherTest.php) проверяет совпадение trace id и наличие `traceparent` в сообщении.
 - **Outbox:** publisher-попытка продолжает trace исходного HTTP-запроса (из сохранённых headers), а не начинает бесконечно новый при каждом retry.
+- **Outbox poll:** холостой опрос Outbox выполняется под одним корневым span `outbox.poll` на тик (`OUTBOX_POLL_INTERVAL_MS`); запросы recovery/claim входят в него дочерними `db.query`, а не образуют отдельные trace на каждый SQL-запрос.
 
 ## Завершение и очистка
 
-[SpanHandle](../src/Infrastructure/Observability/SpanHandle.php) хранит span и OTel scope; `end()` записывает ошибку (если есть), завершает span и отсоединяет scope. [OperationRuntime](../src/Infrastructure/Runtime/OperationRuntime.php) вызывает его в `finally` для каждого HTTP-запроса/Job/DLQ-архивации/попытки Outbox. Вложенные spans (`db.query`, `rabbitmq.publish`, `cache.*`, `http.client.*`) также завершаются в `finally`; после этого контекст возвращается к родителю, а после корневого span — к пустому.
+[SpanHandle](../src/Infrastructure/Observability/SpanHandle.php) хранит span и OTel scope; `end()` записывает ошибку (если есть), завершает span и отсоединяет scope. [OperationRuntime](../src/Infrastructure/Runtime/OperationRuntime.php) вызывает его в `finally` для каждого HTTP-запроса/Job/DLQ-архивации/попытки Outbox. Корневой span `outbox.poll` завершается в `finally` метода опроса OutboxPublisher, в том числе при ошибке recovery/claim. Вложенные spans (`db.query`, `rabbitmq.publish`, `cache.*`, `http.client.*`) также завершаются в `finally`; после этого контекст возвращается к родителю, а после корневого span — к пустому.
 
 Тесты: [TracingTest](../tests/Unit/Infrastructure/Observability/TracingTest.php) — вложенные spans, одинаковый trace id и detach после нормального и ошибочного завершения; [ReliablePublisherTest](../tests/Integration/ReliablePublisherTest.php) — извлечение/инъекция traceparent.
 

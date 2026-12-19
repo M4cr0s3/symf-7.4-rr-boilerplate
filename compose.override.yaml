@@ -21,8 +21,8 @@ x-dev-env: &dev-app-env
   VAR_DUMPER_FORMAT: server
   VAR_DUMPER_SERVER: buggregator:9912
   OTEL_EXPORTER_OTLP_ENDPOINT: http://buggregator:8000
-  OTEL_TRACES_PROCESSOR: simple
-  OTEL_TRACES_SAMPLER_RATIO: "1.0"
+  OTEL_TRACES_PROCESSOR: batch
+  OTEL_TRACES_SAMPLER_RATIO: ${OTEL_TRACES_SAMPLER_RATIO:-0.1}
   OTEL_SERVICE_NAME: api-skeleton
   SENTRY_DSN: ${SENTRY_DSN:-http://sentry@buggregator:8000/1}
   SENTRY_ENVIRONMENT: development
